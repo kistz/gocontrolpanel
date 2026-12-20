@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useServerAction } from "@/hooks/tournaments/use-server-action";
 import { hasPermission, PERMISSION } from "@/lib/competition-permissions";
+import { monitoringCutoff } from "@/lib/monitoring-cutoff";
 import { procedures, reducers, tables } from "@/lib/server-manager";
 import type {
   MonitoringTargetV1,
@@ -315,6 +316,7 @@ function Target({
 
 export function MonitoringSettings({ data }: { data: MonitoringV1 }) {
   const { id, parentId, status } = data;
+  const cutoff = monitoringCutoff(status);
   const mine = useMyPermissions(parentId);
   const configure = hasPermission(mine, PERMISSION.MONITOR_CONFIGURE);
   const run = hasPermission(mine, PERMISSION.MONITOR_RUN) && !data.isTemplate;
@@ -364,9 +366,7 @@ export function MonitoringSettings({ data }: { data: MonitoringV1 }) {
   return (
     <>
       <p>
-        {status.tag}{" "}
-        {"value" in status &&
-          " · Cutoff " + status.value.toDate().toLocaleString()}
+        {status.tag} {cutoff && " · Cutoff " + cutoff.toLocaleString()}
       </p>
       {hasPermission(mine, PERMISSION.NADEO) && (
         <Account competitionId={parentId} />
@@ -461,6 +461,12 @@ export function MonitoringSettings({ data }: { data: MonitoringV1 }) {
 
 export function ScheduleSettings({ data }: { data: ScheduleV1 }) {
   const { id, status, settings } = data;
+  const [failures, ready] = useTable(
+    tables.competitionScheduleFailures({ competitionId: data.parentId }),
+  );
+  const failure = failures.find(
+    (row) => row.competitionId === data.parentId && row.scheduleId === id,
+  );
   const [kind, setKind] = useState(settings.tag);
   const [date, setDate] = useState(
     settings.tag === "Absolute" ? localDate(settings.value.toDate()) : "",
@@ -539,14 +545,28 @@ export function ScheduleSettings({ data }: { data: ScheduleV1 }) {
         </>
       )}
       {status.tag === "Failed" && (
-        <p className="text-destructive">{status.value.error}</p>
+        <p className="text-destructive">
+          {failure
+            ? failure.error +
+              " · Cutoff " +
+              failure.cutoff.toDate().toLocaleString()
+            : ready
+              ? "Schedule failed. No failure details available."
+              : "Loading failure details…"}
+        </p>
       )}
       {(status.tag === "Failed" ||
         (status.tag === "Configured" && settings.tag === "Manual")) && (
         <Button
           disabled={pending}
           onClick={() => {
-            if (confirm("Run all connected actions now?"))
+            if (
+              confirm(
+                status.tag === "Failed"
+                  ? "Retry the connected actions with the original cutoff?"
+                  : "Run all connected actions now?",
+              )
+            )
               start(async () => {
                 await run({ id });
               });

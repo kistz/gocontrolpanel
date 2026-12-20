@@ -121,7 +121,7 @@ export function DriverStandings({ matchId }: { matchId: number }) {
     <section className="rounded border p-3 mb-2 text-sm">
       <h3 className="font-semibold">
         {driver.mode.value.tag} · {driver.state.tag}{" "}
-        {"value" in driver.state && driver.state.value}
+        {driver.state.tag !== "Running" && driver.state.value}
       </h3>
       {teams
         .filter((t) => t.matchId === matchId)
