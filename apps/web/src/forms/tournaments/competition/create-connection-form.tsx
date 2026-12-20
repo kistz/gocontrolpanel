@@ -2,8 +2,8 @@
 import FormElement from "@/components/form/form-element";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form";
-import { procedures } from "@/lib/server-manager";
 import { useServerAction } from "@/hooks/tournaments/use-server-action";
+import { procedures } from "@/lib/server-manager";
 import { NodeHandle } from "@/lib/server-manager/types";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { IconPlus } from "@tabler/icons-react";
@@ -37,7 +37,16 @@ export default function CreateConnectionForm({
 
   const form = useForm<CreateConnectionSchemaType>({
     resolver: zodResolver(CreateConnectionSchema),
-    defaultValues: { kind: { tag: "Wait" } },
+    defaultValues: {
+      kind: {
+        tag:
+          origin.tag === "ScheduleV1"
+            ? "Action"
+            : origin.tag === "MonitoringV1"
+              ? "Data"
+              : "Wait",
+      },
+    },
   });
 
   async function onSubmit({ kind }: CreateConnectionSchemaType) {

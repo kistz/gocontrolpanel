@@ -11,11 +11,26 @@ export type RegistrationV1NodeType = Node<Registration>;
 
 function RegistrationV1Node(props: NodeProps<RegistrationV1NodeType>) {
   return (
-    <NodeCard id={props.id} name={props.data.name} icon={IconClipboardList} color="bg-blue-700">
-      <Handle type="source" position={Position.Right} className="h-5! rounded-sm!" />
-      <NodeRow label="Status"><Badge variant="outline">{props.data.status.tag}</Badge></NodeRow>
+    <NodeCard
+      id={props.id}
+      name={props.data.name}
+      icon={IconClipboardList}
+      color="bg-blue-700"
+    >
+      <Handle
+        type="source"
+        position={Position.Right}
+        className="h-5! rounded-sm!"
+      />
+      <NodeRow label="Status">
+        <Badge variant="outline">{props.data.status.tag}</Badge>
+      </NodeRow>
       <NodeRow label="Registering">{props.data.settings.tag}s</NodeRow>
-      <NodeRow label="Limit">{props.data.settings.value.playerLimit}</NodeRow>
+      <NodeRow label="Limit">
+        {props.data.settings.tag === "Player"
+          ? props.data.settings.value.playerLimit
+          : props.data.settings.value.teamLimit}
+      </NodeRow>
     </NodeCard>
   );
 }

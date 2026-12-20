@@ -5,18 +5,26 @@ import { ConfigFormSchemaType } from "./config-schema";
 import RoundsSummary from "./modes/rounds-summary";
 
 // Read-only view of a config, the name is left out for inline configs.
-export default function ConfigDetails({ name, config }: { name?: string; config: ConfigFormSchemaType["config"] }) {
+export default function ConfigDetails({
+  name,
+  config,
+}: {
+  name?: string;
+  config: ConfigFormSchemaType["config"];
+}) {
   const { common, mode, maps } = config;
 
   return (
     <div className="flex flex-col gap-4">
-      {name !== undefined && (<div className="flex flex-col gap-2 text-sm">
-        <h4 className="text-muted-foreground">General</h4>
-        <div className="flex flex-col">
-          <span className="font-semibold">Name</span>
-          <span className="truncate">{name}</span>
+      {name !== undefined && (
+        <div className="flex flex-col gap-2 text-sm">
+          <h4 className="text-muted-foreground">General</h4>
+          <div className="flex flex-col">
+            <span className="font-semibold">Name</span>
+            <span className="truncate">{name}</span>
+          </div>
         </div>
-      </div>)}
+      )}
 
       <div className="flex flex-col gap-2 text-sm">
         <h4 className="text-muted-foreground">Common</h4>
@@ -135,9 +143,13 @@ export default function ConfigDetails({ name, config }: { name?: string; config:
       <div className="flex flex-col gap-2 text-sm">
         <h4 className="text-muted-foreground">Mode: {mode.tag}</h4>
 
-        {mode.tag === "Rounds" && (
-          <RoundsSummary mode={mode.value} />
+        {mode.tag === "Driver" && (
+          <p>
+            {mode.value.mode.value.tag} · {mode.value.decisionTimeout} ms ·{" "}
+            {mode.value.ui.layers.length} layers
+          </p>
         )}
+        {mode.tag === "Rounds" && <RoundsSummary mode={mode.value} />}
       </div>
 
       <div className="flex flex-col gap-2 text-sm">

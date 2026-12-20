@@ -2,7 +2,7 @@
 import ConfirmModal from "@/components/modals/confirm-modal";
 import { ModalContent } from "@/components/modals/modal";
 import { MasterNodeEnumType } from "@/components/tournaments/competitions/graph/competition-graph";
-import { LeaderboardV2NodeType } from "@/components/tournaments/competitions/graph/nodes/leaderboard-node";
+import { LeaderboardV3NodeType } from "@/components/tournaments/competitions/graph/nodes/leaderboard-node";
 import { MatchV1NodeType } from "@/components/tournaments/competitions/graph/nodes/match-node";
 import { RegistrationV1NodeType } from "@/components/tournaments/competitions/graph/nodes/registration-node";
 import { ServerV1NodeType } from "@/components/tournaments/competitions/graph/nodes/server-node";
@@ -13,12 +13,17 @@ import { Label } from "@/components/ui/label";
 import { useServerAction } from "@/hooks/tournaments/use-server-action";
 import { toNodeHandle } from "@/lib/node-handle";
 import { reducers } from "@/lib/server-manager";
+import type { MonitoringV1, ScheduleV1 } from "@/lib/server-manager/types";
 import { IconDeviceFloppy, IconTrash } from "@tabler/icons-react";
 import { useState } from "react";
 import { useReducer } from "spacetimedb/react";
 import { DefaultModalProps } from "../../default-props";
 import LeaderboardSettings from "./settings/leaderboard-settings";
 import MatchSettings from "./settings/match-settings";
+import {
+  MonitoringSettings,
+  ScheduleSettings,
+} from "./settings/qualification-settings";
 import RegistrationSettings from "./settings/registration-settings";
 import ServerSettings from "./settings/server-settings";
 
@@ -44,7 +49,7 @@ export default function NodeSettingsModal({
   const data = { handle: toNodeHandle(node.id), name: node.data.name };
 
   return (
-    <ModalContent className="gap-4 sm:min-w-100">
+    <ModalContent className="gap-4 max-h-[85dvh] overflow-y-auto sm:min-w-100 sm:max-w-xl">
       <DialogHeader className="pr-6">
         <DialogTitle>{data.name}</DialogTitle>
       </DialogHeader>
@@ -63,6 +68,12 @@ export default function NodeSettingsModal({
         </div>
       </div>
 
+      {node.type === "MonitoringV1" && (
+        <MonitoringSettings data={node.data as MonitoringV1} />
+      )}
+      {node.type === "ScheduleV1" && (
+        <ScheduleSettings data={node.data as ScheduleV1} />
+      )}
       {node.type === "MatchV1" && (
         <MatchSettings match={(node as MatchV1NodeType).data} />
       )}
@@ -71,9 +82,9 @@ export default function NodeSettingsModal({
           registration={(node as RegistrationV1NodeType).data}
         />
       )}
-      {node.type === "LeaderboardV2" && (
+      {node.type === "LeaderboardV3" && (
         <LeaderboardSettings
-          leaderboard={(node as LeaderboardV2NodeType).data}
+          leaderboard={(node as LeaderboardV3NodeType).data}
         />
       )}
       {node.type === "ServerV1" && (

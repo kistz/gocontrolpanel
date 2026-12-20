@@ -11,6 +11,7 @@ import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { Infer } from "spacetimedb";
 import { useReducer } from "spacetimedb/react";
+import type { z } from "zod";
 import {
   EditRegistrationSettingsSchema,
   EditRegistrationSettingsSchemaType,
@@ -29,28 +30,36 @@ export default function EditRegistrationSettingsForm({
     reducers.registrationSettingsUpdate,
   );
 
-  const form = useForm<EditRegistrationSettingsSchemaType>({
+  const form = useForm<
+    z.input<typeof EditRegistrationSettingsSchema>,
+    unknown,
+    EditRegistrationSettingsSchemaType
+  >({
     resolver: zodResolver(EditRegistrationSettingsSchema),
     defaultValues: {
       type: registrationSettings.tag,
-      ...(registrationSettings.tag === "Player"
-        ? {
-            playerLimit: registrationSettings.value.playerLimit,
-          }
-        : {}),
+      playerLimit: 0,
+      teamLimit: 0,
+      teamSizeMin: 2,
+      teamSizeMax: 2,
+      ...registrationSettings.value,
     },
   });
 
   async function onSubmit(values: EditRegistrationSettingsSchemaType) {
     try {
-      const registrationSettings = {
-        tag: "Player" as const,
-        value: {
-          playerLimit: values.playerLimit ?? 0,
-        },
-      };
-
-      editRegistrationSettings({
+      const registrationSettings: RegistrationSettings =
+        values.type === "Player"
+          ? { tag: "Player", value: { playerLimit: values.playerLimit } }
+          : {
+              tag: "Team",
+              value: {
+                teamLimit: values.teamLimit,
+                teamSizeMin: values.teamSizeMin,
+                teamSizeMax: values.teamSizeMax,
+              },
+            };
+      await editRegistrationSettings({
         id: registrationId,
         settings: registrationSettings,
       });
@@ -79,6 +88,7 @@ export default function EditRegistrationSettingsForm({
           placeholder="Select type"
           isRequired
           options={[
+            { value: "Team", label: "Team" },
             {
               value: "Player",
               label: "Player",
@@ -88,6 +98,26 @@ export default function EditRegistrationSettingsForm({
           className="w-27"
         />
 
+        {type === "Team" && (
+          <div className="grid grid-cols-3 gap-2">
+            {(
+              [
+                ["teamLimit", "Team limit"],
+                ["teamSizeMin", "Min players"],
+                ["teamSizeMax", "Max players"],
+              ] as const
+            ).map(([name, label]) => (
+              <FormElement<EditRegistrationSettingsSchemaType>
+                key={name}
+                name={name}
+                label={label}
+                type="number"
+                isRequired
+                min={name === "teamLimit" ? 0 : 1}
+              />
+            ))}
+          </div>
+        )}
         {type === "Player" && (
           <>
             <FormElement

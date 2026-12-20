@@ -2,7 +2,7 @@
 import { ModalContent } from "@/components/modals/modal";
 import { Button } from "@/components/ui/button";
 import { DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -17,9 +17,8 @@ import { reducers, tables } from "@/lib/server-manager";
 import {
   CompetitionConnection,
   ConnectionAction,
-  ConnectionDataOption,
 } from "@/lib/server-manager/types";
-import { IconCheck, IconDeviceFloppy, IconTrash } from "@tabler/icons-react";
+import { IconCheck, IconTrash } from "@tabler/icons-react";
 import { useState } from "react";
 import { useReducer, useTable } from "spacetimedb/react";
 import { DefaultModalProps } from "../../default-props";
@@ -29,32 +28,8 @@ const ACTIONS = {
   RegistrationV1: ["Open", "Close"],
 } as const;
 
-const DATA_OPTIONS = {
-  All: "All players",
-  FirstN: "First N",
-  LastN: "Last N",
-  FirstOffsetN: "N after an offset",
-  Custom: "Custom positions",
-} as const;
-
-type DataOptionTag = keyof typeof DATA_OPTIONS;
-
-function defaultOption(tag: DataOptionTag): ConnectionDataOption {
-  switch (tag) {
-    case "All":
-      return { tag };
-    case "FirstN":
-    case "LastN":
-      return { tag, value: 1 };
-    case "FirstOffsetN":
-      return { tag, value: { offset: 0, take: 1 } };
-    case "Custom":
-      return { tag, value: new Uint8Array() };
-  }
-}
-
-const toU8 = (value: string) => Math.max(0, Math.min(255, Number(value) || 0));
-
+import { SavedPreview } from "@/components/tournaments/competitions/graph/nodes/leaderboard-preview";
+import PipelineEditor from "./settings/pipeline-editor";
 export default function EdgeSettingsModal({
   data: connection,
   closeModal,
@@ -70,11 +45,16 @@ export default function EdgeSettingsModal({
     "Connection deleted",
   );
 
+  const [dirty, setDirty] = useState(false);
+  const unlock = useServerAction(
+    useReducer(reducers.connectionUnconfigure),
+    "Cannot unlock connection",
+  );
   if (!connection) return null;
-  const locked = connection.status.tag === "Resolved";
+  const locked = connection.status.tag !== "Configuring";
 
   return (
-    <ModalContent className="gap-4 sm:min-w-100">
+    <ModalContent className="gap-4 max-h-[85dvh] overflow-y-auto sm:min-w-100 sm:max-w-xl">
       <DialogHeader className="pr-6">
         <DialogTitle>{connection.kind.tag} Connection</DialogTitle>
       </DialogHeader>
@@ -84,7 +64,11 @@ export default function EdgeSettingsModal({
       </p>
 
       {connection.kind.tag === "Data" && (
-        <DataOptionSettings connection={connection} disabled={locked} />
+        <ConnectionPipeline
+          connection={connection}
+          disabled={locked}
+          onDirty={setDirty}
+        />
       )}
       {connection.kind.tag === "Action" && (
         <ActionSettings connection={connection} disabled={locked} />
@@ -100,8 +84,14 @@ export default function EdgeSettingsModal({
           <IconTrash />
           Delete
         </Button>
+        {connection.status.tag === "Configured" && (
+          <Button onClick={() => unlock({ connectionId: connection.id })}>
+            Unconfigure
+          </Button>
+        )}
         {connection.status.tag === "Configuring" && (
           <Button
+            disabled={dirty}
             onClick={() => markConfigured({ connectionId: connection.id })}
           >
             <IconCheck />
@@ -127,6 +117,13 @@ function ActionSettings({
     "Action updated",
   );
   const target = connection.target.tag;
+  if (target === "LeaderboardV1" || target === "MonitoringV1")
+    return (
+      <p>
+        Finish {target === "MonitoringV1" ? "monitoring" : "leaderboard"} when
+        the schedule fires.
+      </p>
+    );
   if (target !== "MatchV1" && target !== "RegistrationV1") return null;
 
   return (
@@ -156,135 +153,41 @@ function ActionSettings({
   );
 }
 
-function DataOptionSettings({
+function ConnectionPipeline({
   connection,
   disabled,
+  onDirty,
 }: {
   connection: CompetitionConnection;
   disabled: boolean;
+  onDirty: (dirty: boolean) => void;
 }) {
-  const [rows] = useTable(
+  const [rows, ready] = useTable(
     tables.competitionConnectionsData({
       competitionId: connection.competitionId,
     }),
   );
-  const current = rows.find((r) => r.connectionId === connection.id)?.options;
-
-  return current ? (
-    <DataOptionForm
-      connectionId={connection.id}
-      initial={current}
-      disabled={disabled}
-    />
-  ) : null;
-}
-
-function DataOptionForm({
-  connectionId,
-  initial,
-  disabled,
-}: {
-  connectionId: number;
-  initial: ConnectionDataOption;
-  disabled: boolean;
-}) {
-  const [option, setOption] = useState(initial);
   const update = useServerAction(
     useReducer(reducers.competitionConnectionDataUpdate),
-    "Failed to update data option",
-    "Data option updated",
+    "Pipeline rejected",
+    "Pipeline saved",
   );
-
+  const row = rows.find((r) => r.connectionId === connection.id);
+  if (!row) return <p>{ready ? "No data settings available" : "Loading…"}</p>;
   return (
-    <div className="flex flex-col gap-2">
-      <Label>Players passed along</Label>
-      <Select
-        value={option.tag}
-        disabled={disabled}
-        onValueChange={(tag) => setOption(defaultOption(tag as DataOptionTag))}
-      >
-        <SelectTrigger className="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent className="z-[9999]">
-          {Object.entries(DATA_OPTIONS).map(([tag, label]) => (
-            <SelectItem key={tag} value={tag}>
-              {label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-
-      {(option.tag === "FirstN" || option.tag === "LastN") && (
-        <Input
-          type="number"
-          disabled={disabled}
-          value={option.value}
-          onChange={(e) =>
-            setOption({ tag: option.tag, value: toU8(e.target.value) })
-          }
-        />
-      )}
-      {option.tag === "FirstOffsetN" && (
-        <div className="grid grid-cols-2 gap-x-2 gap-y-1">
-          <Label htmlFor="offset" className="text-xs text-muted-foreground">
-            Skip first
-          </Label>
-          <Label htmlFor="take" className="text-xs text-muted-foreground">
-            Then take
-          </Label>
-          <Input
-            id="offset"
-            type="number"
-            disabled={disabled}
-            value={option.value.offset}
-            onChange={(e) =>
-              setOption({
-                tag: "FirstOffsetN",
-                value: { ...option.value, offset: toU8(e.target.value) },
-              })
-            }
-          />
-          <Input
-            id="take"
-            type="number"
-            disabled={disabled}
-            value={option.value.take}
-            onChange={(e) =>
-              setOption({
-                tag: "FirstOffsetN",
-                value: { ...option.value, take: toU8(e.target.value) },
-              })
-            }
-          />
-        </div>
-      )}
-      {option.tag === "Custom" && (
-        <Input
-          disabled={disabled}
-          placeholder="Positions, e.g. 1, 4, 5"
-          defaultValue={Array.from(option.value).join(", ")}
-          onChange={(e) =>
-            setOption({
-              tag: "Custom",
-              value: Uint8Array.from(
-                e.target.value
-                  .split(",")
-                  .filter((s) => s.trim())
-                  .map(toU8),
-              ),
-            })
-          }
-        />
-      )}
-
-      <Button
-        disabled={disabled}
-        onClick={() => update({ connectionId, option })}
-      >
-        <IconDeviceFloppy />
-        Save
-      </Button>
-    </div>
+    <>
+      <PipelineEditor
+        key={connection.status.tag}
+        initial={row.settings}
+        locked={disabled}
+        slot={row.slot}
+        onDirty={onDirty}
+        save={(settings, slot) =>
+          update({ connectionId: connection.id, settings, slot })
+        }
+      />
+      <p className="text-xs">Source before this connection</p>
+      <SavedPreview node={connection.origin} />
+    </>
   );
 }

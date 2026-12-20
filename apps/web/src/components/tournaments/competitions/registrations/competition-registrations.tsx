@@ -4,6 +4,7 @@ import { useRegistrationsByCompetitionId } from "@/hooks/tournaments/competition
 import { Competition } from "@/hooks/tournaments/competitions/use-competition";
 import { createActions } from "./actions";
 import { columns } from "./columns";
+import TeamRegistration from "./team-registration";
 
 export default function CompetitionRegistrations({
   competition,
@@ -14,6 +15,8 @@ export default function CompetitionRegistrations({
     competition.id,
   );
 
+  if (registration?.settings.tag === "Team")
+    return <TeamRegistration registration={registration} />;
   const actions = createActions(registration);
 
   return (

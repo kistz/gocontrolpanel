@@ -1,9 +1,11 @@
 import z from "zod";
 import { ConfigCommonSchema } from "./config/common";
+import { driverSchema } from "./config/driver";
 import { ConfigRoundsSchema } from "./config/rounds";
 import { ConfigServerOptionsSchema } from "./config/server-options";
 
 export const ModeConfigSchema = z.discriminatedUnion("tag", [
+  z.object({ tag: z.literal("Driver"), value: driverSchema }),
   z.object({
     tag: z.literal("Rounds"),
     value: ConfigRoundsSchema,

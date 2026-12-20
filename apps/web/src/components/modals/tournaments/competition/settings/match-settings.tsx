@@ -1,6 +1,7 @@
 "use client";
 import { DefaultModalProps } from "@/components/modals/default-props";
 import Modal, { ModalContent } from "@/components/modals/modal";
+import { Entrants } from "@/components/tournaments/match/live/driver";
 import MatchStatusBadge from "@/components/tournaments/match/match-status-badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -333,6 +334,7 @@ export default function MatchSettings({ match }: { match: MatchV1 }) {
         )}
       </SharedConfigs>
       <MatchServer match={match} />
+      <Entrants match={match} />
 
       <div className="flex flex-wrap gap-2">
         {actions
