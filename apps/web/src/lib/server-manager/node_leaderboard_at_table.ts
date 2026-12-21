@@ -9,8 +9,14 @@ import {
   type AlgebraicTypeType as __AlgebraicTypeType,
   type Infer as __Infer,
 } from "spacetimedb";
+import {
+  NodeLeaderboardV1,
+} from "./types";
 
-export default {
-  key: __t.string(),
-  value: __t.string(),
-};
+
+export default __t.row({
+  at: __t.timestamp(),
+  get standings() {
+    return NodeLeaderboardV1;
+  },
+});

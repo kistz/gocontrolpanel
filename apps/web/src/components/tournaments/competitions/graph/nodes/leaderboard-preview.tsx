@@ -21,7 +21,7 @@ export default function LeaderboardPreview({
     input ? "input" : raw ? "raw" : "standings",
   );
   const visible = entries.slice(0, 100);
-  const name = useAccountNames(visible.map((e) => e.userId).filter(Boolean));
+  const name = useAccountNames();
   if (!ready) return <p className="text-muted-foreground">Loading…</p>;
   if (error) return <p className="text-destructive">{error}</p>;
   if (!entries.length)

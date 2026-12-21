@@ -130,7 +130,6 @@ import ServerCreateReducer from "./server_create_reducer";
 import ServerMethodCallReducer from "./server_method_call_reducer";
 import ServerMethodResponseReducer from "./server_method_response_reducer";
 import ServerRemoveRawServerReducer from "./server_remove_raw_server_reducer";
-import SetEnvVarReducer from "./set_env_var_reducer";
 import TeamCreateReducer from "./team_create_reducer";
 import TeamDeleteReducer from "./team_delete_reducer";
 import TeamInviteReducer from "./team_invite_reducer";
@@ -218,6 +217,7 @@ import MyServerManialinksRow from "./my_server_manialinks_table";
 import MyTeamInvitesRow from "./my_team_invites_table";
 import MyUserRow from "./my_user_table";
 import NodeLeaderboardRow from "./node_leaderboard_table";
+import NodeLeaderboardAtRow from "./node_leaderboard_at_table";
 import ProjectCompetitionDescendantsRow from "./project_competition_descendants_table";
 import RawServerPermittedPlayersRow from "./raw_server_permitted_players_table";
 import RawServerPlayerDestinationRow from "./raw_server_player_destination_table";
@@ -793,6 +793,17 @@ const tablesSchema = __schema({
     nodeId: __t.u32(),
     kind: __t.string(),
   }),
+  nodeLeaderboardAt: __withViewParams(__table({
+    name: 'node_leaderboard_at',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, NodeLeaderboardAtRow), {
+    nodeVariant: __t.u8(),
+    nodeId: __t.u32(),
+    at: __t.timestamp(),
+  }),
   projectCompetitionDescendants: __table({
     name: 'project_competition_descendants',
     indexes: [
@@ -956,7 +967,6 @@ const reducersSchema = __reducers(
   __reducerSchema("server_method_call", ServerMethodCallReducer),
   __reducerSchema("server_method_response", ServerMethodResponseReducer),
   __reducerSchema("server_remove_raw_server", ServerRemoveRawServerReducer),
-  __reducerSchema("set_env_var", SetEnvVarReducer),
   __reducerSchema("team_create", TeamCreateReducer),
   __reducerSchema("team_delete", TeamDeleteReducer),
   __reducerSchema("team_invite", TeamInviteReducer),
@@ -1110,6 +1120,8 @@ type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "ta
     readonly "my_user": Omit<typeof tablesSchema.schemaType.tables["myUser"], "accessorName"> & { readonly accessorName: "my_user" };
     /** @deprecated Use `nodeLeaderboard` instead. This alias will be removed in the next major version. */
     readonly "node_leaderboard": Omit<typeof tablesSchema.schemaType.tables["nodeLeaderboard"], "accessorName"> & { readonly accessorName: "node_leaderboard" };
+    /** @deprecated Use `nodeLeaderboardAt` instead. This alias will be removed in the next major version. */
+    readonly "node_leaderboard_at": Omit<typeof tablesSchema.schemaType.tables["nodeLeaderboardAt"], "accessorName"> & { readonly accessorName: "node_leaderboard_at" };
     /** @deprecated Use `projectCompetitionDescendants` instead. This alias will be removed in the next major version. */
     readonly "project_competition_descendants": Omit<typeof tablesSchema.schemaType.tables["projectCompetitionDescendants"], "accessorName"> & { readonly accessorName: "project_competition_descendants" };
     /** @deprecated Use `rawServerPermittedPlayers` instead. This alias will be removed in the next major version. */
@@ -1133,7 +1145,7 @@ const REMOTE_MODULE = {
     cliVersion: "2.13.0" as const,
   },
   tables: tablesSchema.schemaType.tables as __SchemaWithTableAccessorAliases["tables"],
-  viewsWithArgs: ["competition", "competition_available_server_pool", "competition_competitions", "competition_connections", "competition_connections_data", "competition_inputs", "competition_leaderboard_completions", "competition_leaderboards", "competition_manialinks", "competition_match_configs", "competition_matches", "competition_members", "competition_monitorings", "competition_nadeo_account", "competition_node_positions", "competition_node_start_failures", "competition_occupied_servers", "competition_output", "competition_raw_servers", "competition_registrations", "competition_role_members", "competition_roles", "competition_schedule_failures", "competition_schedules", "competition_servers", "competition_shared_configs", "manialink_revisions", "map_leaderboard_at", "map_player_records", "map_record_history", "map_records", "map_scan_coverage", "match_by_id", "match_chat", "match_driver_standings", "match_driver_state", "match_driver_team_standings", "match_entrants", "match_entrants_preview", "match_map", "match_race_laps", "match_round_replay_data", "match_state", "monitoring_maps", "monitoring_targets", "my_competition_permissions", "node_leaderboard", "registration_players", "registration_teams", "team_invites", "team_members"],
+  viewsWithArgs: ["competition", "competition_available_server_pool", "competition_competitions", "competition_connections", "competition_connections_data", "competition_inputs", "competition_leaderboard_completions", "competition_leaderboards", "competition_manialinks", "competition_match_configs", "competition_matches", "competition_members", "competition_monitorings", "competition_nadeo_account", "competition_node_positions", "competition_node_start_failures", "competition_occupied_servers", "competition_output", "competition_raw_servers", "competition_registrations", "competition_role_members", "competition_roles", "competition_schedule_failures", "competition_schedules", "competition_servers", "competition_shared_configs", "manialink_revisions", "map_leaderboard_at", "map_player_records", "map_record_history", "map_records", "map_scan_coverage", "match_by_id", "match_chat", "match_driver_standings", "match_driver_state", "match_driver_team_standings", "match_entrants", "match_entrants_preview", "match_map", "match_race_laps", "match_round_replay_data", "match_state", "monitoring_maps", "monitoring_targets", "my_competition_permissions", "node_leaderboard", "node_leaderboard_at", "registration_players", "registration_teams", "team_invites", "team_members"],
   reducers: reducersSchema.reducersType.reducers,
   ...proceduresSchema,
 } satisfies __RemoteModule<
@@ -1203,6 +1215,7 @@ const tableAccessorAliases = {
   "my_team_invites": "myTeamInvites",
   "my_user": "myUser",
   "node_leaderboard": "nodeLeaderboard",
+  "node_leaderboard_at": "nodeLeaderboardAt",
   "project_competition_descendants": "projectCompetitionDescendants",
   "raw_server_permitted_players": "rawServerPermittedPlayers",
   "raw_server_player_destination": "rawServerPlayerDestination",
@@ -1350,6 +1363,8 @@ export type DbView = __DbViewBase & {
   readonly "my_user": __DbViewBase["myUser"];
   /** @deprecated Use `nodeLeaderboard` instead. This alias will be removed in the next major version. */
   readonly "node_leaderboard": __DbViewBase["nodeLeaderboard"];
+  /** @deprecated Use `nodeLeaderboardAt` instead. This alias will be removed in the next major version. */
+  readonly "node_leaderboard_at": __DbViewBase["nodeLeaderboardAt"];
   /** @deprecated Use `projectCompetitionDescendants` instead. This alias will be removed in the next major version. */
   readonly "project_competition_descendants": __DbViewBase["projectCompetitionDescendants"];
   /** @deprecated Use `rawServerPermittedPlayers` instead. This alias will be removed in the next major version. */
@@ -1488,6 +1503,8 @@ export type Tables = __TablesBase & {
   readonly "my_user": __TablesBase["myUser"];
   /** @deprecated Use `nodeLeaderboard` instead. This alias will be removed in the next major version. */
   readonly "node_leaderboard": __TablesBase["nodeLeaderboard"];
+  /** @deprecated Use `nodeLeaderboardAt` instead. This alias will be removed in the next major version. */
+  readonly "node_leaderboard_at": __TablesBase["nodeLeaderboardAt"];
   /** @deprecated Use `projectCompetitionDescendants` instead. This alias will be removed in the next major version. */
   readonly "project_competition_descendants": __TablesBase["projectCompetitionDescendants"];
   /** @deprecated Use `rawServerPermittedPlayers` instead. This alias will be removed in the next major version. */

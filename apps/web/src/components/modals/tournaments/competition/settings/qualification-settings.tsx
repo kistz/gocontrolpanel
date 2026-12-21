@@ -110,10 +110,7 @@ function History({ mapId }: { mapId: number }) {
     .sort(
       (a, b) => b.timestamp.toDate().getTime() - a.timestamp.toDate().getTime(),
     );
-  const [loadedPages, setLoadedPages] = useState(1);
-  const name = useAccountNames(
-    history.slice(0, loadedPages * 50).map((r) => r.userId),
-  );
+  const name = useAccountNames();
   const records = history.filter(
     (r) =>
       name(r.userId).toLowerCase().includes(filter.trim().toLowerCase()) ||
@@ -149,10 +146,7 @@ function History({ mapId }: { mapId: number }) {
             type="button"
             variant="outline"
             disabled={(page + 1) * 50 >= records.length}
-            onClick={() => {
-              setLoadedPages(Math.max(loadedPages, page + 2));
-              setPage(page + 1);
-            }}
+            onClick={() => setPage(page + 1)}
           >
             Next
           </Button>
@@ -315,12 +309,7 @@ export function MonitoringSettings({ data }: { data: MonitoringV1 }) {
   const targets = rows.filter((t) => t.monitoringId === id);
   const [maps] = useTable(tables.monitoringMaps({ monitoringId: id }));
   const byId = new Map(maps.map((map) => [map.id, map]));
-  const authorName = useAccountNames(
-    targets.flatMap((t) => {
-      const map = byId.get(t.mapId);
-      return map ? [map.authorUserId] : [];
-    }),
-  );
+  const authorName = useAccountNames();
   const [dirty, setDirty] = useState<Record<number, boolean>>({});
   const track = (key: number) => (value: boolean) =>
     setDirty((old) => ({ ...old, [key]: value }));

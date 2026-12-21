@@ -103,7 +103,7 @@ export default function MatchStandings({ match }: { match: MatchV1 }) {
   const sorted =
     round === null ? [...shown].sort((a, b) => a.position - b.position) : shown;
   const hasTimes = sorted.some((e) => e.time > 0);
-  const name = useAccountNames(sorted.map((e) => e.userId).filter(Boolean));
+  const name = useAccountNames();
   const { error, ready } = round === null ? totals : rounds;
 
   return (

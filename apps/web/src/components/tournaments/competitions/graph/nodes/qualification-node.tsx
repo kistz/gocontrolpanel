@@ -107,9 +107,7 @@ function MapList({
   const [maps, ready] = useTable(tables.monitoringMaps({ monitoringId }));
   const byId = new Map(maps.map((m) => [m.id, m]));
   const selected = ids.map((id) => byId.get(id));
-  const author = useAccountNames(
-    selected.flatMap((m) => (m ? [m.authorUserId] : [])),
-  );
+  const author = useAccountNames();
   if (!ready) return <p>Loading maps…</p>;
   return (
     <ul
