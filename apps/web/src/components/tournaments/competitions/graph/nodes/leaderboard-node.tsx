@@ -56,6 +56,7 @@ function LeaderboardV3Node(props: NodeProps<LeaderboardV3NodeType>) {
           />
         </PopoverAnchor>
         <PopoverContent
+          className="w-[min(34rem,90vw)]"
           side="top"
           align="center"
           onPointerDown={(e) => e.stopPropagation()}

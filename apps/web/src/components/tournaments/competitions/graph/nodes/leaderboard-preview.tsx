@@ -1,14 +1,12 @@
 "use client";
-
 import { Button } from "@/components/ui/button";
-import { useSpacetimeProcedure } from "@/hooks/tournaments/use-spacetime-procedure";
-import { procedures } from "@/lib/server-manager";
-import { NodeHandle } from "@/lib/server-manager/types";
-import { useUsers } from "@/providers/users-provider";
+import { useAccountNames } from "@/hooks/tournaments/use-account-names";
+import { useNodeLeaderboard } from "@/hooks/tournaments/use-node-leaderboard";
+import type { NodeHandle } from "@/lib/server-manager/types";
 import { useState } from "react";
-import { useProcedure } from "spacetimedb/react";
+import { RecordTable } from "../../record-table";
 
-// Mounted only while the popover is open, so closed nodes stay cheap.
+// Only subscribe while the preview is open.
 export default function LeaderboardPreview({
   node,
   input = false,
@@ -18,43 +16,23 @@ export default function LeaderboardPreview({
   input?: boolean;
   raw?: boolean;
 }) {
-  const leaderboardOutput = useProcedure(
-    input
-      ? procedures.nodeLeaderboardInput
-      : raw
-        ? procedures.nodeLeaderboardOutputRaw
-        : procedures.nodeLeaderboardOutput,
-  );
-  const { data, isLoading, error } = useSpacetimeProcedure(leaderboardOutput, {
+  const { entries, error, ready } = useNodeLeaderboard(
     node,
-  });
-  const users = useUsers();
-
-  if (isLoading) return <p className="text-muted-foreground">Loading...</p>;
-  if (error) return <p className="text-destructive">{error.message}</p>;
-  if (!data || "err" in data)
-    return <p className="text-destructive">{data?.err ?? "Failed"}</p>;
-  if (data.ok.length === 0)
+    input ? "input" : raw ? "raw" : "standings",
+  );
+  const visible = entries.slice(0, 100);
+  const name = useAccountNames(visible.map((e) => e.userId).filter(Boolean));
+  if (!ready) return <p className="text-muted-foreground">Loading…</p>;
+  if (error) return <p className="text-destructive">{error}</p>;
+  if (!entries.length)
     return <p className="text-muted-foreground">No entries yet.</p>;
-
   return (
-    <div className="max-h-60 overflow-auto">
-      <p>{data.ok.length} entries</p>
-      {data.ok.slice(0, 100).map((entry, i) => (
-        <div key={i}>
-          {entry.position}.{" "}
-          {entry.userId
-            ? (users.get(entry.userId)?.name ?? entry.userId)
-            : "Team " + entry.teamId}{" "}
-          {entry.score !== -2147483648 && " · " + entry.score + " pts"}{" "}
-          {entry.time > 0 &&
-            entry.time !== 2147483647 &&
-            " · " + entry.time + " ms"}{" "}
-          {entry.timestamp?.toDate().toLocaleString()}{" "}
-          {entry.mapId > 0 && " · Map " + entry.mapId}
-        </div>
-      ))}
-      {data.ok.length > 100 && <p>Showing first 100</p>}
+    <div className="min-w-0">
+      <p className="text-xs text-muted-foreground">
+        {entries.length > 100 ? "Showing first 100 of " : ""}
+        {entries.length} entries
+      </p>
+      <RecordTable rows={visible} name={name} />
     </div>
   );
 }
@@ -67,29 +45,41 @@ export function SavedPreview({
 }) {
   const [mode, set] = useState<"input" | "output" | "raw" | null>(null);
   return (
-    <div className="grid gap-2 text-sm">
+    <div className="grid min-w-0 gap-2 text-sm">
       <div className="flex flex-wrap gap-2">
         {allowInput && (
           <Button
             variant="outline"
+            aria-pressed={mode === "input"}
             onClick={() => set(mode === "input" ? null : "input")}
           >
-            Saved input
+            Input
           </Button>
         )}
         <Button
           variant="outline"
+          aria-pressed={mode === "output"}
           onClick={() => set(mode === "output" ? null : "output")}
         >
           Standings
         </Button>
         <Button
           variant="outline"
+          aria-pressed={mode === "raw"}
           onClick={() => set(mode === "raw" ? null : "raw")}
         >
           Raw output
         </Button>
       </div>
+      {mode && (
+        <p className="text-xs text-muted-foreground">
+          {mode === "input"
+            ? "Incoming entries after connection steps."
+            : mode === "raw"
+              ? "Node output in pipeline order, including individual rounds."
+              : "Rounds are ranked by match rules. Existing standings are sorted by position."}
+        </p>
+      )}
       {mode && (
         <LeaderboardPreview
           key={mode}

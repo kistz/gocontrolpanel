@@ -1,4 +1,5 @@
 import type * as Clubs from "@/services/nadeo/clubs";
+import type { AccountNames } from "@/types/api/nadeo";
 import { apiGet } from "./http";
 
 export const getClubActivitiesList = (
@@ -19,3 +20,5 @@ export const getClubRoomWithNamesAndMaps = (
   roomId: number,
 ): ReturnType<typeof Clubs.getClubRoomWithNamesAndMaps> =>
   apiGet(`/api/nadeo/clubs/${clubId}/rooms/${roomId}`);
+export const getAccountNames = (ids: string[], signal?: AbortSignal) =>
+  apiGet<AccountNames>("/api/nadeo/account-names", { ids }, { signal });

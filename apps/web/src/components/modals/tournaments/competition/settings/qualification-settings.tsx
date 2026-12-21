@@ -1,8 +1,14 @@
 "use client";
 import { SavedPreview } from "@/components/tournaments/competitions/graph/nodes/leaderboard-preview";
+import {
+  MonitoringMapTitle,
+  ScanSummary,
+} from "@/components/tournaments/competitions/monitoring-map";
 import { useMyPermissions } from "@/components/tournaments/competitions/permissions/use-competition-access";
+import { RecordTable } from "@/components/tournaments/competitions/record-table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useAccountNames } from "@/hooks/tournaments/use-account-names";
 import { useServerAction } from "@/hooks/tournaments/use-server-action";
 import { hasPermission, PERMISSION } from "@/lib/competition-permissions";
 import { monitoringCutoff } from "@/lib/monitoring-cutoff";
@@ -11,8 +17,8 @@ import type {
   MonitoringTargetV1,
   MonitoringV1,
   ScheduleV1,
+  TabTmMap,
 } from "@/lib/server-manager/types";
-import { useUsers } from "@/providers/users-provider";
 import { useState, useTransition } from "react";
 import { Timestamp } from "spacetimedb";
 import { useProcedure, useReducer, useTable } from "spacetimedb/react";
@@ -96,23 +102,26 @@ function Account({ competitionId }: { competitionId: number }) {
 
 function History({ mapId }: { mapId: number }) {
   const [rows, ready] = useTable(tables.mapRecordHistory({ mapId }));
-  const users = useUsers();
+
   const [filter, setFilter] = useState("");
   const [page, setPage] = useState(0);
-  const records = rows
-    .filter(
-      (r) =>
-        r.mapId === mapId &&
-        (users.get(r.userId)?.name ?? String(r.userId))
-          .toLowerCase()
-          .includes(filter.toLowerCase()),
-    )
+  const history = rows
+    .filter((r) => r.mapId === mapId)
     .sort(
       (a, b) => b.timestamp.toDate().getTime() - a.timestamp.toDate().getTime(),
     );
-  if (!ready) return <p>Loading achievements…</p>;
+  const [loadedPages, setLoadedPages] = useState(1);
+  const name = useAccountNames(
+    history.slice(0, loadedPages * 50).map((r) => r.userId),
+  );
+  const records = history.filter(
+    (r) =>
+      name(r.userId).toLowerCase().includes(filter.trim().toLowerCase()) ||
+      String(r.userId).includes(filter.trim()),
+  );
+  if (!ready) return <p>Loading records…</p>;
   return (
-    <div className="grid gap-1">
+    <div className="grid min-w-0 gap-1">
       <Input
         placeholder="Filter by player"
         value={filter}
@@ -121,19 +130,11 @@ function History({ mapId }: { mapId: number }) {
           setPage(0);
         }}
       />
-      <p>{records.length} observed achievements</p>
-      <div className="max-h-52 overflow-auto">
-        {records.slice(page * 50, page * 50 + 50).map((r) => (
-          <p
-            key={
-              r.userId + "-" + r.timestamp.microsSinceUnixEpoch + "-" + r.time
-            }
-          >
-            {users.get(r.userId)?.name ?? r.userId} · {r.time} ms ·{" "}
-            {r.timestamp.toDate().toLocaleString()}
-          </p>
-        ))}
-      </div>
+      <p>{records.length} observed records</p>
+      <RecordTable
+        rows={records.slice(page * 50, page * 50 + 50)}
+        name={name}
+      />
       {records.length > 50 && (
         <div>
           <Button
@@ -148,7 +149,10 @@ function History({ mapId }: { mapId: number }) {
             type="button"
             variant="outline"
             disabled={(page + 1) * 50 >= records.length}
-            onClick={() => setPage(page + 1)}
+            onClick={() => {
+              setLoadedPages(Math.max(loadedPages, page + 2));
+              setPage(page + 1);
+            }}
           >
             Next
           </Button>
@@ -164,28 +168,8 @@ function Coverage({ mapId }: { mapId: number }) {
     .filter((p) => p.mapId === mapId)
     .sort((a, b) => a.offset - b.offset);
   return (
-    <div className="text-xs">
-      <details>
-        <summary>
-          {ready
-            ? pages.filter((p) => p.lastSuccess).length +
-              " / " +
-              pages.length +
-              " pages scanned · " +
-              pages.filter((p) => p.error).length +
-              " errors"
-            : "Loading coverage…"}
-        </summary>
-        <div className="max-h-40 overflow-auto">
-          {pages.map((p) => (
-            <p key={String(p.id)}>
-              Offset {p.offset} · {p.count} records ·{" "}
-              {p.lastSuccess?.toDate().toLocaleString() ?? "Pending"}{" "}
-              <span className="text-destructive">{p.error}</span>
-            </p>
-          ))}
-        </div>
-      </details>
+    <div className="min-w-0 text-xs">
+      {!ready ? <p>Loading coverage…</p> : <ScanSummary pages={pages} />}
       <button
         type="button"
         className="underline"
@@ -198,6 +182,8 @@ function Coverage({ mapId }: { mapId: number }) {
   );
 }
 function Target({
+  map,
+  author,
   monitoringId,
   target,
   editable,
@@ -205,6 +191,8 @@ function Target({
 }: {
   monitoringId: number;
   target?: MonitoringTargetV1;
+  map?: TabTmMap;
+  author?: string;
   editable: boolean;
   onDirty: (dirty: boolean) => void;
 }) {
@@ -253,7 +241,7 @@ function Target({
     >
       {target ? (
         <>
-          <strong>Map {target.mapId}</strong>
+          <MonitoringMapTitle mapId={target.mapId} map={map} author={author} />
           <Coverage mapId={target.mapId} />
         </>
       ) : (
@@ -325,6 +313,14 @@ export function MonitoringSettings({ data }: { data: MonitoringV1 }) {
     tables.monitoringTargets({ monitoringId: id }),
   );
   const targets = rows.filter((t) => t.monitoringId === id);
+  const [maps] = useTable(tables.monitoringMaps({ monitoringId: id }));
+  const byId = new Map(maps.map((map) => [map.id, map]));
+  const authorName = useAccountNames(
+    targets.flatMap((t) => {
+      const map = byId.get(t.mapId);
+      return map ? [map.authorUserId] : [];
+    }),
+  );
   const [dirty, setDirty] = useState<Record<number, boolean>>({});
   const track = (key: number) => (value: boolean) =>
     setDirty((old) => ({ ...old, [key]: value }));
@@ -372,15 +368,20 @@ export function MonitoringSettings({ data }: { data: MonitoringV1 }) {
         <Account competitionId={parentId} />
       )}
       {!ready && <p>Loading maps…</p>}
-      {targets.map((t) => (
-        <Target
-          key={t.id}
-          target={t}
-          monitoringId={id}
-          editable={editable}
-          onDirty={track(t.id)}
-        />
-      ))}
+      {targets.map((t) => {
+        const map = byId.get(t.mapId);
+        return (
+          <Target
+            key={t.id}
+            target={t}
+            map={map}
+            author={map && authorName(map.authorUserId)}
+            monitoringId={id}
+            editable={editable}
+            onDirty={track(t.id)}
+          />
+        );
+      })}
       {editable && (
         <>
           <p className="text-xs text-muted-foreground">
