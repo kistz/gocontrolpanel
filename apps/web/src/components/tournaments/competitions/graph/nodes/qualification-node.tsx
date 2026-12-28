@@ -5,6 +5,7 @@ import {
 } from "@/components/ui/popover";
 import { useAccountNames } from "@/hooks/tournaments/use-account-names";
 import { monitoringCutoff } from "@/lib/monitoring-cutoff";
+import { orderedTargets } from "@/lib/monitoring-targets";
 import { tables } from "@/lib/server-manager";
 import type { MonitoringV1, ScheduleV1 } from "@/lib/server-manager/types";
 import { IconClock, IconRadar } from "@tabler/icons-react";
@@ -41,10 +42,7 @@ export function ScheduleNode({ id, data }: NodeProps<Node<ScheduleV1>>) {
 }
 function MapCount({ monitoringId }: { monitoringId: number }) {
   const [rows, ready] = useTable(tables.monitoringTargets({ monitoringId }));
-  const ids = rows
-    .filter((t) => t.monitoringId === monitoringId)
-    .map((t) => t.mapId)
-    .sort((a, b) => a - b);
+  const ids = orderedTargets(rows, monitoringId).map((t) => t.mapId);
   const [open, setOpen] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
