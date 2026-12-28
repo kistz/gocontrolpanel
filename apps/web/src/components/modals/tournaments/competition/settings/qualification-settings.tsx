@@ -12,14 +12,35 @@ import { useAccountNames } from "@/hooks/tournaments/use-account-names";
 import { useServerAction } from "@/hooks/tournaments/use-server-action";
 import { hasPermission, PERMISSION } from "@/lib/competition-permissions";
 import { monitoringCutoff } from "@/lib/monitoring-cutoff";
+import {
+  mapDrafts,
+  mapListError,
+  orderedTargets,
+  targetInputs,
+  type MapDraft,
+} from "@/lib/monitoring-targets";
 import { procedures, reducers, tables } from "@/lib/server-manager";
 import type {
-  MonitoringTargetV1,
+  MonitoringTargetInput,
   MonitoringV1,
   ScheduleV1,
   TabTmMap,
 } from "@/lib/server-manager/types";
-import { useState, useTransition } from "react";
+import { stripTmTags } from "@/lib/tmtags";
+import { closestCenter, DndContext } from "@dnd-kit/core";
+import {
+  arrayMove,
+  SortableContext,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import {
+  IconArrowDown,
+  IconArrowUp,
+  IconGripVertical,
+} from "@tabler/icons-react";
+import { useRef, useState, useTransition } from "react";
 import { Timestamp } from "spacetimedb";
 import { useProcedure, useReducer, useTable } from "spacetimedb/react";
 import { localDate } from "./pipeline";
@@ -175,123 +196,229 @@ function Coverage({ mapId }: { mapId: number }) {
     </div>
   );
 }
-function Target({
+function MapRow({
+  row,
+  index,
+  count,
   map,
-  author,
-  monitoringId,
-  target,
-  editable,
-  onDirty,
+  change,
+  move,
+  remove,
+  disabled,
 }: {
-  monitoringId: number;
-  target?: MonitoringTargetV1;
+  row: MapDraft;
+  index: number;
+  count: number;
   map?: TabTmMap;
-  author?: string;
-  editable: boolean;
-  onDirty: (dirty: boolean) => void;
+  change: (patch: Partial<MonitoringTargetInput>) => void;
+  move: (to: number) => void;
+  remove: () => void;
+  disabled: boolean;
 }) {
-  const [limit, setLimit] = useState(target?.limit ?? 100);
-  const [intervalSeconds, setIntervalSeconds] = useState(
-    target?.intervalSeconds ?? 300,
-  );
-  const [uid, setUid] = useState("");
-  const [pending, start] = useTransition();
-  const add = useServerAction(
-    useProcedure(procedures.monitoringTargetAdd),
-    "Map validation failed",
-    "Map added",
-  );
-  const update = useServerAction(
-    useReducer(reducers.monitoringTargetUpdate),
-    "Cannot update map",
-    "Map updated",
-  );
-  const remove = useServerAction(
-    useReducer(reducers.monitoringTargetRemove),
-    "Cannot remove map",
-  );
+  const { attributes, listeners, setNodeRef, transform, transition } =
+    useSortable({ id: row.id, disabled });
+  const number = index + 1;
   return (
-    <form
-      className="grid gap-2 rounded-lg border p-3"
-      onSubmit={(e) => {
-        e.preventDefault();
-        start(async () => {
-          if (target) {
-            if (await update({ id: target.id, intervalSeconds, limit }))
-              onDirty(false);
-          } else if (
-            await add({
-              monitoringId,
-              mapUid: uid.trim(),
-              intervalSeconds,
-              limit,
-            })
-          ) {
-            setUid("");
-            onDirty(false);
-          }
-        });
-      }}
+    <div
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className="grid gap-2 rounded-lg border bg-background p-3"
     >
-      {target ? (
-        <>
-          <MonitoringMapTitle mapId={target.mapId} map={map} author={author} />
-          <Coverage mapId={target.mapId} />
-        </>
-      ) : (
+      <div className="flex items-center gap-1">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="touch-none cursor-grab"
+          {...attributes}
+          {...listeners}
+          aria-label={`Drag map ${number} to reorder`}
+        >
+          <IconGripVertical />
+        </Button>
+        <strong className="flex-1">Map {number}</strong>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          disabled={index === 0}
+          aria-label={`Move map ${number} up`}
+          onClick={() => move(index - 1)}
+        >
+          <IconArrowUp />
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          disabled={index === count - 1}
+          aria-label={`Move map ${number} down`}
+          onClick={() => move(index + 1)}
+        >
+          <IconArrowDown />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          aria-label={`Remove map ${number}`}
+          onClick={remove}
+        >
+          Remove
+        </Button>
+      </div>
+      {map && (
+        <p className="text-sm break-words">
+          {row.mapUid.trim() === map.uid ? "Current map" : "Replacing"} ·{" "}
+          {stripTmTags(map.name) || map.uid}
+        </p>
+      )}
+      <label className="grid gap-1 text-xs">
+        Map UID
         <Input
           required
+          value={row.mapUid}
+          onChange={(e) => change({ mapUid: e.target.value })}
           placeholder="Trackmania map UID"
-          aria-label="Map UID"
-          value={uid}
-          onChange={(e) => {
-            setUid(e.target.value);
-            onDirty(!!e.target.value.trim());
-          }}
+          autoComplete="off"
+          spellCheck={false}
         />
-      )}
-      <fieldset
-        disabled={!editable || pending}
-        className="grid grid-cols-2 gap-2"
-      >
+      </label>
+      <div className="grid grid-cols-2 gap-2">
         <Integer
           label="Scan limit (0 = all)"
-          value={limit}
-          change={(v) => {
-            setLimit(v);
-            onDirty(!!target || !!uid.trim());
-          }}
+          value={row.limit}
+          change={(limit) => change({ limit })}
         />
         <Integer
           label="Interval (seconds)"
           min={30}
-          value={intervalSeconds}
-          change={(v) => {
-            setIntervalSeconds(v);
-            onDirty(!!target || !!uid.trim());
-          }}
+          value={row.intervalSeconds}
+          change={(intervalSeconds) => change({ intervalSeconds })}
         />
-        {editable && (
-          <>
-            <Button disabled={!target && !uid.trim()}>
-              {pending ? "Saving…" : target ? "Update" : "Add map"}
-            </Button>
-            {target && (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() =>
-                  start(async () => {
-                    if (await remove({ id: target.id })) onDirty(false);
-                  })
+      </div>
+    </div>
+  );
+}
+
+function EditMaps({
+  data,
+  initial,
+  byTarget,
+  close,
+}: {
+  data: MonitoringV1;
+  initial: MapDraft[];
+  byTarget: Map<number, TabTmMap | undefined>;
+  close: () => void;
+}) {
+  const [rows, setRows] = useState(initial);
+  const [revision] = useState(data.revision);
+  const nextId = useRef(-1);
+  const [pending, start] = useTransition();
+  const save = useServerAction(
+    useProcedure(procedures.monitoringTargetsSet),
+    "Cannot save maps",
+    "Maps updated",
+  );
+  const targets = targetInputs(rows);
+  const stale = revision !== data.revision;
+  const error = stale
+    ? "This list changed while you were editing. Discard your draft and reopen the latest list."
+    : mapListError(targets, data.status.tag === "Configuring");
+  function move(from: number, to: number) {
+    if (!pending && !stale && from >= 0 && to >= 0 && from !== to)
+      setRows(arrayMove(rows, from, to));
+  }
+  return (
+    <form
+      className="grid gap-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (error || pending) return;
+        start(async () => {
+          if (
+            await save({
+              monitoringId: data.id,
+              expectedRevision: revision,
+              targets,
+            })
+          )
+            close();
+        });
+      }}
+    >
+      <p className="text-sm">
+        Change a UID to replace a map. Drag maps or use the arrows to reorder
+        them. Applying changes can affect live standings.
+      </p>
+      <fieldset disabled={pending || stale} className="grid min-w-0 gap-2">
+        <DndContext
+          collisionDetection={closestCenter}
+          onDragEnd={({ active, over }) => {
+            if (over)
+              move(
+                rows.findIndex((r) => r.id === active.id),
+                rows.findIndex((r) => r.id === over.id),
+              );
+          }}
+        >
+          <SortableContext items={rows} strategy={verticalListSortingStrategy}>
+            {rows.map((row, index) => (
+              <MapRow
+                key={row.id}
+                row={row}
+                index={index}
+                count={rows.length}
+                map={byTarget.get(row.id)}
+                disabled={pending || stale}
+                change={(patch) =>
+                  setRows(
+                    rows.map((r) => (r.id === row.id ? { ...r, ...patch } : r)),
+                  )
                 }
-              >
-                Remove
-              </Button>
-            )}
-          </>
-        )}
+                move={(to) => move(index, to)}
+                remove={() => setRows(rows.filter((r) => r.id !== row.id))}
+              />
+            ))}
+          </SortableContext>
+        </DndContext>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() =>
+            setRows([
+              ...rows,
+              {
+                id: nextId.current--,
+                targetId: undefined,
+                mapUid: "",
+                limit: 100,
+                intervalSeconds: 300,
+              },
+            ])
+          }
+        >
+          Add map
+        </Button>
       </fieldset>
+      {error && (
+        <p role="status" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={pending || !!error}>
+          {pending ? "Validating maps…" : "Apply changes"}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={pending}
+          onClick={close}
+        >
+          Discard changes
+        </Button>
+      </div>
     </form>
   );
 }
@@ -302,17 +429,19 @@ export function MonitoringSettings({ data }: { data: MonitoringV1 }) {
   const mine = useMyPermissions(parentId);
   const configure = hasPermission(mine, PERMISSION.MONITOR_CONFIGURE);
   const run = hasPermission(mine, PERMISSION.MONITOR_RUN) && !data.isTemplate;
-  const editable = status.tag === "Configuring" && configure;
+  const editable = configure && !cutoff;
   const [rows, ready] = useTable(
     tables.monitoringTargets({ monitoringId: id }),
   );
-  const targets = rows.filter((t) => t.monitoringId === id);
-  const [maps] = useTable(tables.monitoringMaps({ monitoringId: id }));
+  const targets = orderedTargets(rows, id);
+  const [maps, mapsReady] = useTable(
+    tables.monitoringMaps({ monitoringId: id }),
+  );
   const byId = new Map(maps.map((map) => [map.id, map]));
   const authorName = useAccountNames();
-  const [dirty, setDirty] = useState<Record<number, boolean>>({});
-  const track = (key: number) => (value: boolean) =>
-    setDirty((old) => ({ ...old, [key]: value }));
+  const [editing, setEditing] = useState(false);
+  const initial = ready && mapsReady ? mapDrafts(targets, byId) : undefined;
+  const editingMaps = editing && editable;
   const [pending, start] = useTransition();
   const lock = useServerAction(
     useReducer(reducers.monitoringConfigured),
@@ -357,35 +486,60 @@ export function MonitoringSettings({ data }: { data: MonitoringV1 }) {
         <Account competitionId={parentId} />
       )}
       {!ready && <p>Loading maps…</p>}
-      {targets.map((t) => {
-        const map = byId.get(t.mapId);
-        return (
-          <Target
-            key={t.id}
-            target={t}
-            map={map}
-            author={map && authorName(map.authorUserId)}
-            monitoringId={id}
-            editable={editable}
-            onDirty={track(t.id)}
-          />
-        );
-      })}
-      {editable && (
+      {editingMaps ? (
+        <EditMaps
+          data={data}
+          initial={initial ?? []}
+          byTarget={new Map(targets.map((t) => [t.id, byId.get(t.mapId)]))}
+          close={() => setEditing(false)}
+        />
+      ) : (
         <>
-          <p className="text-xs text-muted-foreground">
-            Shared scans may return more records than requested. Use Select to
-            restrict the standings.
-          </p>
-          <Target monitoringId={id} editable onDirty={track(-1)} />
+          {targets.map((t, index) => {
+            const map = byId.get(t.mapId);
+            return (
+              <div key={t.id} className="grid gap-2 rounded-lg border p-3">
+                <div className="flex gap-2">
+                  <strong>{index + 1}.</strong>
+                  <MonitoringMapTitle
+                    mapId={t.mapId}
+                    map={map}
+                    author={map && authorName(map.authorUserId)}
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground break-all">
+                  {map?.uid} · {t.limit ? "Top " + t.limit : "All records"} ·
+                  Every {t.intervalSeconds}s
+                </p>
+                <Coverage mapId={t.mapId} />
+              </div>
+            );
+          })}
+          {editable && (
+            <>
+              <p className="text-xs text-muted-foreground">
+                Shared scans may return more records than requested. Use Select
+                to restrict the standings.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!initial || pending}
+                onClick={() => setEditing(true)}
+              >
+                {initial ? "Edit maps" : "Loading map details…"}
+              </Button>
+            </>
+          )}
         </>
       )}
-      <fieldset disabled={pending} className="flex flex-wrap gap-2">
-        {editable && (
+      <fieldset
+        disabled={pending || editingMaps}
+        className="flex flex-wrap gap-2"
+      >
+        {configure && status.tag === "Configuring" && (
           <Button
-            disabled={
-              !ready || !targets.length || Object.values(dirty).some(Boolean)
-            }
+            disabled={!ready || !targets.length}
             onClick={() => action(lock)}
           >
             Mark configured
